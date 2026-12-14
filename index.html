@@ -1217,8 +1217,19 @@ function renderSyncBox(box){
   } else {
     box.append(el('div','st syncState', syncText || '☁ 연결됨'));
     btn('지금 동기화', '', () => doSync());
+    btn('🔥 오늘은 다 써 (클로드 훈련)', '', requestTrain);
     btn('연결 끊기', 'link', disconnect);
   }
+}
+// 컴퓨터의 클로드 훈련장(Desktop\클로드훈련장\poll.js)이 10분마다 이 파일을 보고 훈련을 시작한다. 일기 내용은 안 들어간다.
+const TRAIN_FILE = '/train-request.json';
+async function requestTrain(){
+  if(!confirm('컴퓨터의 클로드에게 내일 아침 8시까지 남은 사용량으로 훈련하라고 할까? 컴퓨터가 켜져 있어야 시작돼.')) return;
+  try {
+    const arg = { path: TRAIN_FILE, mode: 'overwrite', mute: true };
+    await dbx('https://content.dropboxapi.com/2/files/upload', { headers:{ 'Dropbox-API-Arg': JSON.stringify(arg), 'Content-Type':'application/octet-stream' }, body: JSON.stringify({ at: new Date().toISOString(), mode: 'today' }) });
+    alert('보냈어. 컴퓨터가 켜져 있으면 10분 안에 훈련을 시작해.');
+  } catch(e) { console.error(e); alert('요청을 못 보냈어: ' + e.message); }
 }
 const renderSyncBoxes = () => document.querySelectorAll('.syncBox').forEach(renderSyncBox);
 
