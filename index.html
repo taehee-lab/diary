@@ -701,13 +701,20 @@ function wgjSetup(c, ta){
     caret.style.left = (WGJ.pad + p.c*L.cw + (p.c >= L.n ? -2 : 1)) + 'px';
     caret.style.top = (WGJ.pad + p.r*rh + 4) + 'px';
     caret.style.animation = 'none'; caret.offsetWidth; caret.style.animation = '';   // 움직이면 깜빡임 다시 시작
-    // 아이폰은 투명 글자의 원래 커서 위치로 스크롤하므로, 그린 커서가 키보드에 가리면 직접 내린다
-    if(document.activeElement === ta && window.visualViewport){
-      const cb = caret.getBoundingClientRect(), vv = visualViewport;
-      if(cb.bottom > vv.height - 12) scrollBy(0, cb.bottom - vv.height + 40);
-      else if(cb.top < 60) scrollBy(0, cb.top - 80);
-    }
+    showCaret(true);
   }
+  // 그린 커서가 키보드·위 막대에 가리면 화면을 옮긴다. 아이폰은 투명 글자의 원래 커서 위치로 스크롤하고,
+  // 키보드가 올라오는 건 focus보다 늦어서(12/16 태희: "키보드 올라오면 글칸으로 바로 안 내려감") 키보드가 다 올라온 뒤에도 다시 맞춘다.
+  // 보이는 영역은 visualViewport 기준(offsetTop 포함). 가렸을 때는 커서가 보이는 영역 위에서 40% 쯤에 오게
+  // edge=true(타자 칠 때)는 가렸을 때만, 처음 누르거나 키보드가 올라올 때는 보이는 영역 아래 30% 안에 있어도 옮김
+  function showCaret(edge){
+    if(document.activeElement !== ta || !L) return;
+    const vv = window.visualViewport, top = vv ? vv.offsetTop : 0, h = vv ? vv.height : innerHeight;
+    const cb = caret.getBoundingClientRect();
+    const low = edge === true ? top + h - 16 : top + h*.7;
+    if(cb.bottom > low || cb.top < top + 64) scrollBy(0, cb.top - (top + h*.4));
+  }
+  ta._wgjShow = showCaret;
   // 누른 자리(원고지 칸)에 맞는 글자 위치 찾기: 그 줄에서 누른 칸보다 앞인 커서 자리 중 가장 뒤
   function tapTo(e){
     if(!L) return;
@@ -721,7 +728,7 @@ function wgjSetup(c, ta){
   }
   ta._wgj = layout;
   ta.addEventListener('input', layout);
-  ta.addEventListener('focus', () => { c.classList.add('on'); moveCaret(); });
+  ta.addEventListener('focus', () => { c.classList.add('on'); moveCaret(); [150, 400, 750].forEach(t => setTimeout(showCaret, t)); });
   ta.addEventListener('blur', () => c.classList.remove('on'));
   ta.addEventListener('click', tapTo);
   ta.addEventListener('keyup', moveCaret);
@@ -735,6 +742,10 @@ function wgjSetup(c, ta){
   });
 }
 document.addEventListener('selectionchange', () => document.activeElement?._wgjCaret?.());
+// 키보드가 올라오거나 내려가면(보이는 영역 크기가 바뀜) 원고지 커서가 보이게 다시 맞춘다
+window.visualViewport?.addEventListener('resize', () => document.activeElement?._wgjShow?.());
+// 앱을 다시 열었을 때 일기 칸에 커서가 남아 있어 키보드가 바로 뜨는 경우
+document.addEventListener('visibilitychange', () => { if(!document.hidden) [300, 700].forEach(t => setTimeout(() => document.activeElement?._wgjShow?.(), t)); });
 
 // 원고지 타자 소리 (2026-12-16 태희: "타닥타닥 효과음" → 합성음은 "별로", 더 부드러운 실제 녹음으로 교체).
 // 소리: OpenGameArt 'Keyboard Soundpack #1'(Unicae Games, CC0, Cherry KC 1000 멤브레인 키보드) 중 높은음이 적은 9개를
