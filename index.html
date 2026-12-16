@@ -1792,7 +1792,13 @@ document.querySelector('#weekView .vnOpen').onclick = () => openVision(true);
 PHONE.addEventListener('change', render);
 // 웹에 올린 버전에서만: 인터넷 없이도 열리게 (더블클릭으로 연 file://에서는 안 씀)
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // 아이폰 홈 화면 앱은 껐다 켜도 옛 화면이 남을 때가 있어서, 앱으로 돌아올 때마다 새 버전 확인 (2026-12-16)
+    document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') reg.update().catch(()=>{}); });
+    // 새 버전 서비스 워커가 자리 잡으면 저장하고 한 번 새로고침 (처음 설치 때는 안 함)
+    const had = !!navigator.serviceWorker.controller; let done = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if(!had || done) return; done = true; flushSave(); location.reload(); });
+  }).catch(()=>{});
 document.fonts?.ready.then(calibrate);
 
 render();
