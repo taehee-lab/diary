@@ -723,8 +723,46 @@ function wgjSetup(c, ta){
   ta.addEventListener('click', tapTo);
   ta.addEventListener('keyup', moveCaret);
   ta._wgjCaret = moveCaret;
+  // 타자 소리: 글자(한글은 자음·모음 하나마다)·지우기·줄바꿈마다
+  ta.addEventListener('pointerdown', typeUnlock);
+  ta.addEventListener('keydown', typeUnlock);
+  ta.addEventListener('input', e => {
+    const t = e.inputType || '';
+    typeSound(t.startsWith('delete') ? 'del' : t === 'insertLineBreak' ? 'enter' : e.data === ' ' ? 'space' : 'key');
+  });
 }
 document.addEventListener('selectionchange', () => document.activeElement?._wgjCaret?.());
+
+// 원고지 타자 소리 (2026-12-16 태희: "타닥타닥 효과음"). 소리 파일 없이 Web Audio로 짧은 잡음을 걸러서 만든다.
+// 켜고 끄기는 localStorage 'wr-sound'('0'이면 끔). 아이폰 무음 모드에서는 안 나게 audioSession을 'ambient'로
+let typeCtx = null, typeNoise = null;
+const typeOn = () => localStorage.getItem('wr-sound') !== '0';
+function typeUnlock(){
+  if(!typeOn()) return;
+  try {
+    if(navigator.audioSession) navigator.audioSession.type = 'ambient';
+    if(!typeCtx){
+      typeCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const n = typeCtx.sampleRate * .12, b = typeCtx.createBuffer(1, n, typeCtx.sampleRate), d = b.getChannelData(0);
+      for(let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      typeNoise = b;
+    }
+    if(typeCtx.state === 'suspended') typeCtx.resume();
+  } catch(e){}
+}
+function typeSound(kind){
+  if(!typeOn()) return;
+  typeUnlock(); if(!typeCtx) return;
+  const t = typeCtx.currentTime, jit = () => .9 + Math.random() * .2;
+  // 종류별: [걸러 낼 소리 높이, 길이, 크기]. 띄어쓰기·줄바꿈은 낮고 묵직하게, 지우기는 작게
+  const [f, len, vol] = { key:[3200, .035, .32], space:[1500, .05, .3], enter:[900, .07, .34], del:[2400, .03, .2] }[kind];
+  const src = typeCtx.createBufferSource(); src.buffer = typeNoise;
+  const bp = typeCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * jit(); bp.Q.value = 1.4;
+  const g = typeCtx.createGain();
+  g.gain.setValueAtTime(vol * jit(), t); g.gain.exponentialRampToValueAtTime(.001, t + len * jit());
+  src.connect(bp).connect(g).connect(typeCtx.destination);
+  src.start(t, Math.random() * .05, len + .02);
+}
 
 // 칸 너비 기준으로 600자가 딱 차는 높이를 계산 (화면에 보이는 칸만)
 function calibrate(){
@@ -869,7 +907,10 @@ function renderDay(){
 
   // 시간표 + 일기
   card('시간표', timeCircle(k));
-  card('일기', diaryCell(k, 'diary', PHONE_FS, '오늘 일기…'));
+  const dcard = card('일기', diaryCell(k, 'diary', PHONE_FS, '오늘 일기…'));
+  const snd = el('button','habEdit', typeOn() ? '🔈 소리' : '🔇 소리');
+  snd.onclick = () => { localStorage.setItem('wr-sound', typeOn() ? '0' : '1'); snd.textContent = typeOn() ? '🔈 소리' : '🔇 소리'; if(typeOn()){ typeUnlock(); typeSound('key'); } };
+  dcard.querySelector('h4').append(snd);
 
   // 감사한 것
   const grat = el('div','grat');
