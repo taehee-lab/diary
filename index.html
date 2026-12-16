@@ -387,7 +387,8 @@ body.vn #visionView{display:block}
 <script>
 const TARGET = 600, TODO_ROWS = 10, HABITS = 6, FOCUS_ROWS = 5;
 // 일기 칸 기본 글씨 크기·줄 간격, 600자를 넘기면 min까지 줄어듦 (주간판 / 폰 하루 화면)
-const BOARD_FS = { fs:12.5, lh:20, min:8 }, PHONE_FS = { fs:16, lh:26, min:12 };
+// 폰(grow): 600자 칸 대신 화면 높이 40%에서 시작해 쓰는 만큼 늘어나는 칸, 글씨는 줄이지 않음 (2026-12-16 태희: 600자 칸이 부담됨)
+const BOARD_FS = { fs:12.5, lh:20, min:8 }, PHONE_FS = { fs:18, lh:30, min:18, grow:true };
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const KDAYS = ['월','화','수','목','금','토','일'];
 const PHONE = matchMedia('(max-width:700px)');
@@ -644,6 +645,11 @@ function calibrate(){
   document.querySelectorAll('.diary textarea').forEach(ta => {
     if(!ta.offsetParent) return;
     const cs = getComputedStyle(ta), cfg = ta._cfg;
+    if(cfg.grow){   // 키보드가 올라와도 칸이 출렁이지 않게 화면 전체 높이(screen) 기준
+      ta._targetH = Math.round(screen.height * .4);
+      ta.parentNode.querySelector('.target').style.display = 'none';
+      ta._upd(); return;
+    }
     // 칸이 이미 줄어든 상태일 수 있으니 기본 크기로 잰다
     const m = el('div'); Object.assign(m.style, {
       position:'absolute', visibility:'hidden', whiteSpace:'pre-wrap', wordBreak:'break-all',
@@ -708,6 +714,7 @@ function fit(ta){
   const size = (fs, lh = fs * cfg.lh / cfg.fs) => { ta.style.setProperty('--fs', fs + 'px'); ta.style.setProperty('--lh', lh + 'px'); };
   ta.style.height = targetH + 'px';
   size(cfg.fs);
+  if(cfg.grow){ if(ta.scrollHeight > targetH) ta.style.height = ta.scrollHeight + 'px'; return; }
   if(ta.scrollHeight <= targetH) return;
   size(cfg.min);
   // 가장 작은 글씨로도 안 들어가면 그때만 칸을 늘린다
