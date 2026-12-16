@@ -651,7 +651,7 @@ function diaryCell(k, cls, cfg, placeholder){
 
 // 폰 원고지: 글자를 칸마다 하나씩(띄어쓰기·마침표도 한 칸) 그리고, 커서도 직접 그린다.
 // textarea는 투명하게 위에 두고 입력만 받는다. 누른 자리는 원고지 칸 기준으로 다시 계산해 커서를 옮긴다
-const WGJ = { pad:8, cwMin:21, ch:21, gap:7 };
+const WGJ = { pad:8, cwMin:21, ch:30, gap:7 };
 function wgjSetup(c, ta){
   c.classList.add('wgj');
   const view = el('div','wgjView'), caret = el('div','wgjCaret');
