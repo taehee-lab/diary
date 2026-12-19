@@ -82,7 +82,8 @@ button{cursor:pointer}
   background-position:0 6px;background-color:transparent}
 .target{position:absolute;left:0;right:0;border-top:1.5px dashed var(--over);pointer-events:none;opacity:.55}
 /* 폰 원고지 (2026-12-16): 진짜 글자는 투명한 textarea에, 보이는 글자는 칸마다 하나씩 따로 그린다 */
-.wgj textarea{color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent;background:none!important;position:relative;z-index:1}
+/* 12/20: 투명 textarea는 그린 커서가 있는 줄 한 칸 크기로 커서를 따라다닌다(아이폰이 진짜 커서로 화면을 끌어당기는 자리와 그린 커서 자리를 같게) */
+.wgj textarea{color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent;background:none!important;position:absolute;z-index:1;padding:0;overflow:hidden;white-space:pre}
 .wgj textarea::selection{background:transparent}
 .wgjView{position:absolute;left:0;top:0;right:0;pointer-events:none}
 .wgjRow{position:absolute;border:1px solid var(--wgj);background:repeating-linear-gradient(to right,transparent 0,transparent calc(var(--cw) - 1px),var(--wgj) calc(var(--cw) - 1px),var(--wgj) var(--cw))}
@@ -676,7 +677,8 @@ function wgjSetup(c, ta){
     const rows = Math.max(minRows, pos[pos.length-1].r + 2);
     L = {n, cw, pos, rows};
     const H = WGJ.pad*2 + rows*rh - WGJ.gap;
-    ta.style.height = H + 'px'; ta.style.lineHeight = rh + 'px';
+    c.style.height = H + 'px';
+    Object.assign(ta.style, {left:WGJ.pad+'px', width:W+'px', height:WGJ.ch+'px', lineHeight:WGJ.ch+'px'});
     view.style.height = H + 'px'; view.style.setProperty('--cw', cw + 'px');
     const frag = document.createDocumentFragment();
     for(let k = 0; k < rows; k++){
@@ -700,19 +702,19 @@ function wgjSetup(c, ta){
     const i = Math.min(ta.selectionStart, L.pos.length - 1), p = at(i), rh = WGJ.ch + WGJ.gap;
     caret.style.left = (WGJ.pad + p.c*L.cw + (p.c >= L.n ? -2 : 1)) + 'px';
     caret.style.top = (WGJ.pad + p.r*rh + 4) + 'px';
+    ta.style.top = (WGJ.pad + p.r*rh) + 'px';
     caret.style.animation = 'none'; caret.offsetWidth; caret.style.animation = '';   // 움직이면 깜빡임 다시 시작
     showCaret(true);
   }
   // 그린 커서가 키보드·위 막대에 가리면 화면을 옮긴다. 아이폰은 투명 글자의 원래 커서 위치로 스크롤하고,
   // 키보드가 올라오는 건 focus보다 늦어서(12/16 태희: "키보드 올라오면 글칸으로 바로 안 내려감") 키보드가 다 올라온 뒤에도 다시 맞춘다.
   // 보이는 영역은 visualViewport 기준(offsetTop 포함). 가렸을 때는 커서가 보이는 영역 위에서 40% 쯤에 오게
-  // edge=true(타자 칠 때)는 가렸을 때만, 처음 누르거나 키보드가 올라올 때는 보이는 영역 아래 30% 안에 있어도 옮김
-  function showCaret(edge){
+  // 12/20 태희 "자판 키면 화면이 왔다갔다": 예전엔 아래 30%에만 있어도 옮겨서 아이폰(커서를 키보드 바로 위에 둠)과 서로 당겼다 → 가렸을 때만 옮긴다
+  function showCaret(){
     if(document.activeElement !== ta || !L) return;
     const vv = window.visualViewport, top = vv ? vv.offsetTop : 0, h = vv ? vv.height : innerHeight;
     const cb = caret.getBoundingClientRect();
-    const low = edge === true ? top + h - 16 : top + h*.7;
-    if(cb.bottom > low || cb.top < top + 64) scrollBy(0, cb.top - (top + h*.4));
+    if(cb.bottom > top + h - 8 || cb.top < top + 56) scrollBy(0, cb.top - (top + h*.4));
   }
   ta._wgjShow = showCaret;
   // 누른 자리(원고지 칸)에 맞는 글자 위치 찾기: 그 줄에서 누른 칸보다 앞인 커서 자리 중 가장 뒤
@@ -728,7 +730,10 @@ function wgjSetup(c, ta){
   }
   ta._wgj = layout;
   ta.addEventListener('input', layout);
-  ta.addEventListener('focus', () => { c.classList.add('on'); moveCaret(); [150, 400, 750].forEach(t => setTimeout(showCaret, t)); });
+  ta.addEventListener('focus', () => { c.classList.add('on'); moveCaret(); setTimeout(showCaret, 450); });
+  // textarea가 한 줄 크기라 나머지 칸을 누르면 여기서 받는다(mousedown 막아서 커서가 빠지지 않게)
+  c.addEventListener('mousedown', e => { if(e.target !== ta) e.preventDefault(); });
+  c.addEventListener('click', e => { if(e.target === ta) return; if(document.activeElement !== ta) ta.focus({preventScroll:true}); tapTo(e); });
   ta.addEventListener('blur', () => c.classList.remove('on'));
   ta.addEventListener('click', tapTo);
   ta.addEventListener('keyup', moveCaret);
@@ -743,7 +748,8 @@ function wgjSetup(c, ta){
 }
 document.addEventListener('selectionchange', () => document.activeElement?._wgjCaret?.());
 // 키보드가 올라오거나 내려가면(보이는 영역 크기가 바뀜) 원고지 커서가 보이게 다시 맞춘다
-window.visualViewport?.addEventListener('resize', () => document.activeElement?._wgjShow?.());
+// 키보드가 올라오는 동안 resize가 여러 번 오므로 멈춘 뒤 한 번만
+let wgjVvT; window.visualViewport?.addEventListener('resize', () => { clearTimeout(wgjVvT); wgjVvT = setTimeout(() => document.activeElement?._wgjShow?.(), 150); });
 // 앱을 다시 열었을 때 일기 칸에 커서가 남아 있어 키보드가 바로 뜨는 경우
 document.addEventListener('visibilitychange', () => { if(!document.hidden) [300, 700].forEach(t => setTimeout(() => document.activeElement?._wgjShow?.(), t)); });
 
