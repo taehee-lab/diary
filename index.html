@@ -94,13 +94,17 @@ button{cursor:pointer}
 .sndBtn{float:right;width:26px;height:22px;margin:-5px -4px 0 0;padding:0;border:0;background:transparent;-webkit-tap-highlight-color:transparent}
 .sndBtn svg{width:19px;height:19px;fill:none;stroke:var(--sub);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
 .sndBtn.off svg{opacity:.45}
-/* 못 한 할 일 → 다음 날: 소리 버튼과 같은 가는 선 그림 */
-.mvBtn{display:inline-flex;align-items:center;gap:3px;border:0;background:transparent;padding:0;color:var(--sub);-webkit-tap-highlight-color:transparent}
-.mvBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
-.mvBtn:hover{color:var(--ink)}
-.dc h4 .mvBtn{float:right;margin:-4px -2px 0 0;font-family:inherit;font-size:11.5px;letter-spacing:0}
-.dayHead .mvBtn{margin-left:auto;align-self:center;opacity:0;transition:opacity .15s}
-.dayHead:hover .mvBtn,.dayHead.today .mvBtn,.dayHead .mvBtn:focus-visible{opacity:.8}
+/* 할 일 한 줄씩 다음 날로: 글자 칸 오른쪽 끝 가는 선 화살표. 옮긴 줄은 연한 글씨 + 옮긴 날짜로 남는다 */
+.rowMv{display:none;flex:none;align-items:center;gap:2px;border:0;background:transparent;padding:0 5px 0 2px;color:var(--sub);font-family:Inter;font-size:10px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.rowMv svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.trow.canMv .rowMv,.trow.moved .rowMv{display:flex}
+.trow.canMv .rowMv{opacity:0;transition:opacity .15s}
+.trow.canMv:hover .rowMv,.trow.canMv:focus-within .rowMv{opacity:.75}
+.trow.moved .ln{color:var(--sub);opacity:.75}
+.trow.moved .rowMv{opacity:.8}
+.dv .rowMv{padding:0 12px 0 4px;font-size:12px}
+.dv .rowMv svg{width:17px;height:17px}
+.dv .trow.canMv .rowMv{opacity:.4}
 .toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:12px;
   background:var(--ink);color:var(--paper);border-radius:10px;padding:10px 14px;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:calc(100vw - 24px);word-break:keep-all}
 .toast button{border:0;background:transparent;color:inherit;text-decoration:underline;font-size:13.5px;padding:0;white-space:nowrap}
@@ -472,7 +476,6 @@ function renderBoard(){
   dates.forEach((d,i) => {
     const h = el('div', 'dayHead' + (key(d)===today ? ' today':''));
     h.innerHTML = `<span class="n">${d.getDate()}</span><span class="w">${DAYS[i]}</span>`;
-    h.append(mvButton(key(d)));
     b.append(h);
   });
 
@@ -484,10 +487,10 @@ function renderBoard(){
       const data = peek(k)?.todos[r] ?? {s:0,t:''};
       const m = el('button', 'mark' + (data.s===3?' x':''), MARKS[data.s]);
       m.title = '클릭: O → △ → X';
-      m.onclick = () => { const t = day(k).todos[r]; t.s = (t.s+1)%4; m.textContent = MARKS[t.s]; m.classList.toggle('x', t.s===3); save(); };
+      m.onclick = () => { const t = day(k).todos[r]; t.s = (t.s+1)%4; m.textContent = MARKS[t.s]; m.classList.toggle('x', t.s===3); save(); rowMvSet(row, k, r); };
       const inp = el('textarea'); inp.value = data.t;
-      inp.oninput = () => { day(k).todos[r].t = inp.value; save(); };
-      todoInput(inp); row.append(m, inp); c.append(row);
+      inp.oninput = () => { const t = day(k).todos[r]; t.t = inp.value; if(!t.t.trim()) delete t.mv; save(); rowMvSet(row, k, r); };
+      todoInput(inp); row.append(m, inp, rowMvBtn(k, r)); rowMvSet(row, k, r); c.append(row);
     }
     b.append(c);
   });
@@ -866,33 +869,38 @@ function todoInput(t){
   t.addEventListener('focus', () => { if(PHONE.matches) lnLive(t); });
   t.addEventListener('blur', () => fitLine(t));
 }
-// ── 못 한 할 일을 다음 날로 ──
-// O가 아닌 할 일(빈 칸·△·X)을 다음 날 빈 줄로 옮기고, 그날 목록은 남은 것끼리 위로 당긴다.
-// 다음 날에 빈 줄이 모자라면 들어가는 만큼만 옮긴다. 아래 알림에서 바로 되돌릴 수 있다.
-const undone = k => (peek(k)?.todos ?? []).filter(t => t.t.trim() && t.s !== 1);
-function moveUndone(k){
-  const [y, m, dd] = k.split('-').map(Number);
-  const nk = key(addDays(new Date(y, m-1, dd), 1));
-  const from = peek(k), to = day(nk);
-  const before = { [k]: JSON.stringify(from), [nk]: JSON.stringify(to) };
-  const free = to.todos.map((t, i) => t.t.trim() ? -1 : i).filter(i => i >= 0);
-  const moving = undone(k).slice(0, free.length);
-  if(!moving.length){ toast(free.length ? '옮길 할 일이 없어' : `${nk.slice(5).replace('-','/')}에 빈 줄이 없어`); return; }
-  moving.forEach((t, j) => to.todos[free[j]] = { s:0, t:t.t });
-  const rest = day(k).todos.filter(t => !moving.includes(t));
-  day(k).todos = [...rest, ...Array.from({length: TODO_ROWS - rest.length}, () => ({s:0, t:''}))];
-  save(); render();
-  const left = undone(k).length;
-  toast(`${moving.length}개를 ${nk.slice(5).replace('-','/')}로 옮겼어` + (left ? ` (빈 줄이 모자라 ${left}개는 그대로)` : ''), () => {
-    db.days[k] = JSON.parse(before[k]); db.days[nk] = JSON.parse(before[nk]);
-    day(k); day(nk); save(); render();
-  });
+// ── 할 일 한 줄씩 다음 날로 ──
+// 글자 칸 오른쪽 화살표를 누르면 그 할 일만 다음 날 첫 빈 줄에 복사(from = 원래 날)하고,
+// 원래 날 줄은 지우지 않고 mv = 옮긴 날짜를 붙여 연하게 남긴다. 옮긴 줄의 화살표를 다시 누르면 취소.
+const mdOf = k => k.slice(5).replace('-','/').replace(/^0/,'').replace('/0','/');
+const nextKey = k => { const [y, m, dd] = k.split('-').map(Number); return key(addDays(new Date(y, m-1, dd), 1)); };
+function rowMvSet(row, k, r){
+  const t = peek(k)?.todos[r] ?? {s:0,t:''};
+  row.classList.toggle('moved', !!t.mv);
+  row.classList.toggle('canMv', !t.mv && !!t.t.trim() && t.s !== 1);
+  const b = row.querySelector('.rowMv');
+  if(b){ b.querySelector('span').textContent = t.mv ? mdOf(t.mv) : ''; b.title = t.mv ? `${mdOf(t.mv)}로 옮김 · 누르면 취소` : '이 할 일을 다음 날로'; b.setAttribute('aria-label', b.title); }
 }
-function mvButton(k, label){
-  const b = el('button', 'mvBtn', `<svg viewBox="0 0 24 24"><path d="M4.5 17.5v-3.2a5.3 5.3 0 0 1 5.3-5.3h9.7"/><path d="M16.3 5.8l3.2 3.2-3.2 3.2"/></svg>${label ? `<span>${label}</span>` : ''}`);
-  b.title = '못 한 할 일(O가 아닌 것)을 다음 날로 옮기기'; b.setAttribute('aria-label', b.title);
-  b.onclick = e => { e.stopPropagation(); moveUndone(k); };
+function rowMvBtn(k, r){
+  const b = el('button', 'rowMv', '<svg viewBox="0 0 24 24"><path d="M4.5 17.5v-3.2a5.3 5.3 0 0 1 5.3-5.3h9.7"/><path d="M16.3 5.8l3.2 3.2-3.2 3.2"/></svg><span></span>');
+  b.addEventListener('mousedown', e => e.preventDefault());   // 글자 칸 포커스 유지
+  b.onclick = e => { e.stopPropagation(); moveOne(k, r); };
   return b;
+}
+function moveOne(k, r){
+  const t = day(k).todos[r];
+  if(t.mv){   // 취소: 다음 날에 복사해 둔 줄을 지운다(그 사이 글을 고쳤으면 표시만 지움)
+    const to = day(t.mv), i = to.todos.findIndex(x => x.from === k && x.t === t.t);
+    if(i >= 0) to.todos[i] = {s:0, t:''};
+    const d = mdOf(t.mv); delete t.mv; save(); render();
+    toast(i >= 0 ? `${d}로 옮긴 것 취소했어` : `${d} 할 일을 고쳐서 표시만 지웠어`);
+    return;
+  }
+  if(!t.t.trim()) return;
+  const nk = nextKey(k), to = day(nk), i = to.todos.findIndex(x => !x.t.trim());
+  if(i < 0){ toast(`${mdOf(nk)}에 빈 줄이 없어`); return; }
+  to.todos[i] = {s:0, t:t.t, from:k}; t.mv = nk; save(); render();
+  toast(`${mdOf(nk)}로 옮겼어`, () => moveOne(k, r));
 }
 let toastT;
 function toast(msg, undo){
@@ -969,12 +977,12 @@ function renderDay(){
     const row = el('div','trow');
     const data = peek(k)?.todos[r] ?? {s:0,t:''};
     const m = el('button', 'mark' + (data.s===3?' x':''), MARKS[data.s]);
-    m.onclick = () => { const t = day(k).todos[r]; t.s = (t.s+1)%4; m.textContent = MARKS[t.s]; m.classList.toggle('x', t.s===3); save(); };
+    m.onclick = () => { const t = day(k).todos[r]; t.s = (t.s+1)%4; m.textContent = MARKS[t.s]; m.classList.toggle('x', t.s===3); save(); rowMvSet(row, k, r); };
     const inp = el('textarea'); inp.value = data.t; inp.enterKeyHint = 'next';
-    inp.oninput = () => { day(k).todos[r].t = inp.value; save(); };
-    todoInput(inp); row.append(m, inp); todo.append(row);
+    inp.oninput = () => { const t = day(k).todos[r]; t.t = inp.value; if(!t.t.trim()) delete t.mv; save(); rowMvSet(row, k, r); };
+    todoInput(inp); row.append(m, inp, rowMvBtn(k, r)); rowMvSet(row, k, r); todo.append(row);
   }
-  card('할 일  ·  왼쪽 칸: O → △ → X', todo).querySelector('h4').append(mvButton(k, isToday ? '내일로' : '다음 날로'));
+  card('할 일  ·  왼쪽 칸: O → △ → X  ·  ↱ 다음 날로', todo);
 
   // 시간표 + 일기
   card('시간표', timeCircle(k));
