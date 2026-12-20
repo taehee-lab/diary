@@ -882,7 +882,7 @@ function rowMvSet(row, k, r){
   if(b){ b.querySelector('span').textContent = t.mv ? mdOf(t.mv) : ''; b.title = t.mv ? `${mdOf(t.mv)}로 옮김 · 누르면 취소` : '이 할 일을 다음 날로'; b.setAttribute('aria-label', b.title); }
 }
 function rowMvBtn(k, r){
-  const b = el('button', 'rowMv', '<svg viewBox="0 0 24 24"><path d="M4.5 17.5v-3.2a5.3 5.3 0 0 1 5.3-5.3h9.7"/><path d="M16.3 5.8l3.2 3.2-3.2 3.2"/></svg><span></span>');
+  const b = el('button', 'rowMv', '<svg viewBox="0 0 24 24"><path d="M4 12h15.5"/><path d="M15.5 8l4 4-4 4"/></svg><span></span>');
   b.addEventListener('mousedown', e => e.preventDefault());   // 글자 칸 포커스 유지
   b.onclick = e => { e.stopPropagation(); moveOne(k, r); };
   return b;
@@ -982,7 +982,7 @@ function renderDay(){
     inp.oninput = () => { const t = day(k).todos[r]; t.t = inp.value; if(!t.t.trim()) delete t.mv; save(); rowMvSet(row, k, r); };
     todoInput(inp); row.append(m, inp, rowMvBtn(k, r)); rowMvSet(row, k, r); todo.append(row);
   }
-  card('할 일  ·  왼쪽 칸: O → △ → X  ·  ↱ 다음 날로', todo);
+  card('할 일  ·  왼쪽 칸: O → △ → X  ·  → 다음 날로', todo);
 
   // 시간표 + 일기
   card('시간표', timeCircle(k));
